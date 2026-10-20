@@ -1,0 +1,91 @@
+#+title: gwasm
+#+description: The command line, its overrides, and the plan YAML
+#+authors: Zach Podbielniak
+#+categories: wasm-glib cli
+#+created: 2026-10-20T00:00:00-04:00
+#+updated: 2026-10-20T18:00:00-04:00
+#+version: 0.1.0
+
+* Commands
+
+=gwasm COMMAND [ARGUMENT]=. The default spec path for =build=, =plan=, and =validate= is =wasm-spec.yaml= in the current directory after =-C=.
+
+| Command | Argument | What it does |
+| =build= | spec path | Plan, run the compiler, print the log on stderr, print one output path per line on stdout |
+| =plan= | spec path | Print the plan YAML on stdout and do not run the compiler. The compiler does not need to be installed |
+| =validate= | spec path | Build the plan (sources exist, packages resolve) and print nothing |
+| =init= | directory, default =.= | Write =wasm-spec.yaml= and =src/main.c=. Refuse if either file exists. Print both paths |
+
+=init= rejects =--output=, =--cc=, and =--sysroot=. The starter spec is a WASI =hello= with =-std=gnu89 -Wall -Wextra= and the sysroot and packages left commented out.
+
+* Options
+
+| Option | Meaning |
+| =-C=, =--directory DIR= | =chdir= before the command. Failure exits 4 |
+| =-o=, =--output DIR= | Replace =output.directory= |
+| =--cc COMPILER= | Replace =toolchain.cc= |
+| =--sysroot DIR= | Replace =toolchain.sysroot= |
+| =--container= | Run this command inside the wasm-glib image with podman. The host does not need clang |
+| =--container-image IMAGE= | Image for =--container=. Default =quay.io/zachpodbielniak/wasm-glib:0.1.0= |
+| =-h=, =--help= | Usage, command list, and examples |
+| =-v=, =--version= | =gwasm 0.1.0= |
+| =--license= | Short AGPL-3.0-or-later notice. The full text is the =LICENSE= file |
+
+Sysroot precedence, WASI only: =--sysroot=, then =toolchain.sysroot= from the file, then the =WASI_SYSROOT= environment variable. Emscripten does not consult =WASI_SYSROOT=. The library call =wg_builder_plan()= does not consult it either. A program that links libwasm-glib and wants that variable has to set the toolchain itself, the way =gwasm= does.
+=--cc= always wins over =toolchain.cc=.
+
+* Container shim
+
+=gwasm --container build= does not compile on the host. It runs =podman run= of the image and passes the same command to the =gwasm= inside it.
+The project directory is mounted at the same absolute path (= -v "$PWD:$PWD:Z"=, and =-w= that path), so the paths =gwasm build= prints exist on the host. A spec, =--output=, or =--sysroot= outside that directory is mounted too. =--output= is created on the host first when it is outside the project. A custom sysroot is mounted read-only (=ro,Z=).
+Paths under =/usr= are not mounted. =/usr/wasm32-wasi= is the sysroot inside the image, and mounting the host's =/usr= over it would hide clang. =--sysroot /usr/wasm32-wasi= is forwarded as a container path and left unmounted.
+The host's =WASI_SYSROOT= is not passed into the container. The image sets that variable itself. =--container= is not forwarded, so the inner =gwasm= cannot start another container.
+=--version= and =--license= still run on the host. A missing =podman= exits 2. The image supplies clang, lld, wasi-libc, and wasmedge. It does not supply =emcc=.
+=make container-build= is =gwasm --container build examples/hello/wasm-spec.yaml=. Override the spec with =SPEC==. The image has to exist first (=make build-container=, or a pulled tag of the same version).
+
+* Exit status
+
+| Code | When |
+| 0 | Success |
+| 1 | Usage, unknown command, or =WG_ERROR_SPEC= (bad document, =init= would overwrite) |
+| 2 | =WG_ERROR_TOOLCHAIN=, or =podman= could not be started. The container's own exit code is passed through |
+| 3 | =WG_ERROR_COMPILE= or =WG_ERROR_LINK= |
+| 4 | =WG_ERROR_IO=, including a failed =-C= and a source that is not a regular file |
+
+* Plan YAML
+
+=gwasm plan= prints only =wg_plan_to_yaml()=. That text is the stable machine contract. Strings are double-quoted and escaped.
+
+#+begin_src yaml
+outputs:
+  - "/work/build/wasm/hello.wasm"
+commands:
+  - description: "compile src/main.c"
+    argv:
+      - "clang"
+      - "--target=wasm32-wasi"
+      - "-c"
+      - "-o"
+      - "/work/build/wasm/obj/hello/src_main.o"
+      - "/work/src/main.c"
+  - description: "link /work/build/wasm/hello.wasm"
+    argv:
+      - "clang"
+#+end_src
+
+Descriptions start with =compile = or =link =. Tests look for those prefixes.
+
+* Examples
+
+#+begin_src sh
+gwasm init .
+gwasm validate wasm-spec.yaml
+gwasm plan
+gwasm build -C projects/hello
+gwasm --container build
+gwasm --container build -C projects/hello
+WASI_SYSROOT=/usr/wasm32-wasi gwasm build
+gwasm build --cc clang --sysroot /usr/wasm32-wasi
+#+end_src
+
+=gwasm --help= prints the same examples.

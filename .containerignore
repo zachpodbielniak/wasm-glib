@@ -1,0 +1,6 @@
+build
+trees
+.git
+**/*.o
+**/*.d
+src/wg-version.h

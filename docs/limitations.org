@@ -1,0 +1,29 @@
+#+title: Limitations
+#+description: What wasm-glib 0.1 does not do
+#+authors: Zach Podbielniak
+#+categories: wasm-glib limitations
+#+created: 2026-10-20T00:00:00-04:00
+#+updated: 2026-10-20T18:00:00-04:00
+#+version: 0.1.0
+
+* Not a GLib-to-WASM port
+
+=gwasm= runs on the host. It writes argv for =clang= or =emcc= and runs those programs. It does not compile GLib, GObject, or GIO for =wasm32-wasi= or for Emscripten, and it does not rewrite a GLib program so that it links without those libraries.
+A project that =#include=s =<glib.h>= and lists =glib-2.0= under =packages= will fail at the cross compile until a sysroot exists where that package was built for the same runtime. The host's =glib2-devel= is the library this repo itself links against. It is not the target GLib.
+
+* WASI GLib is future work
+
+The container installs the Fedora WASI C library (=wasi-libc-devel=, =wasi-libc-static=) and sets =WASI_SYSROOT=/usr/wasm32-wasi=. It does not install a WASI build of GLib. Shipping one, and teaching =packages= to find it, is later work. Until then, a module that needs GLib needs a sysroot you built yourself, mounted in and named by =toolchain.sysroot= or =WASI_SYSROOT=.
+
+* Emscripten is not in the image
+
+Fedora 44 has no Emscripten package that this image can install. =runtime: emscripten= is implemented: the plan uses =emcc=, omits =--target=, and emits =-sSIDE_MODULE=1= or =-sEXPORTED_FUNCTIONS=. The published image can build WASI modules. It cannot build browser modules. =gwasm --container= does not change that: the shim only provides the tools the image actually contains.
+
+* Targets do not link each other
+
+Each entry under =targets= is one module. 0.1 does not add one target's output to another target's link line. A library and a program in the same spec are compiled separately. If the program needs the library, pass that yourself through =ldflags= or =libs= once you know the path. There is no dependency graph.
+
+* What a successful 0.1 build actually is
+
+A WASI command or reactor module, or an Emscripten executable or side module, produced from C sources and flags you wrote down. =examples/hello= is the shape that works with the Fedora WASI packages alone: ISO C, no GLib, =printf=, linked by clang against wasi-libc.
+Running that module is =wasmedge= on the WASI path. =gwasm= does not execute the module it just wrote. The container includes =wasmedge= so you can.

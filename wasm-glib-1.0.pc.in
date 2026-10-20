@@ -1,0 +1,12 @@
+prefix=@PREFIX@
+exec_prefix=${prefix}
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: wasm-glib
+Description: Host-side driver that builds C projects into WebAssembly modules
+Version: @VERSION@
+Requires: glib-2.0 >= 2.56 gobject-2.0 >= 2.56 gio-2.0 >= 2.56
+Requires.private: yaml-0.1 json-glib-1.0
+Libs: -L${libdir} -lwasm-glib-@API_VERSION@
+Cflags: -I${includedir}/wasm-glib

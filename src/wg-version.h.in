@@ -1,0 +1,58 @@
+/* wg-version.h.in
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Generated from wg-version.h.in by the makefile. Do not edit the
+ * generated src/wg-version.h.
+ */
+
+#ifndef WG_VERSION_H
+#define WG_VERSION_H
+
+#include <glib.h>
+
+G_BEGIN_DECLS
+
+/**
+ * WG_VERSION_MAJOR:
+ *
+ * Major version of wasm-glib. Not bumped without an explicit decision.
+ */
+#define WG_VERSION_MAJOR (@WG_VERSION_MAJOR@)
+
+/**
+ * WG_VERSION_MINOR:
+ *
+ * Minor version. A spec-format or ABI break bumps this and resets micro.
+ */
+#define WG_VERSION_MINOR (@WG_VERSION_MINOR@)
+
+/**
+ * WG_VERSION_MICRO:
+ *
+ * Micro version. Every master landing that changes the build bumps this.
+ */
+#define WG_VERSION_MICRO (@WG_VERSION_MICRO@)
+
+/**
+ * WG_VERSION:
+ *
+ * Version string `MAJOR.MINOR.MICRO`.
+ */
+#define WG_VERSION "@WG_VERSION@"
+
+/**
+ * wg_get_version:
+ *
+ * Returns: (transfer none): the runtime version string
+ *
+ * Since: 0.1
+ */
+const gchar *
+wg_get_version(void);
+
+G_END_DECLS
+
+#endif /* WG_VERSION_H */

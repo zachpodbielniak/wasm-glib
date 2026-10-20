@@ -1,0 +1,55 @@
+#+title: Building
+#+description: Fedora packages, make targets, and the install layout
+#+authors: Zach Podbielniak
+#+categories: wasm-glib building
+#+created: 2026-10-20T00:00:00-04:00
+#+updated: 2026-10-20T18:00:00-04:00
+#+version: 0.1.0
+
+* Packages
+
+=make print-deps= prints these names. Nothing in the makefile installs them. On this host they belong in the image build, not in a =dnf install= against a booted system.
+
+| What | Packages |
+| Build this repo | =gcc= =make= =pkgconf-pkg-config= =glib2-devel= =libyaml-devel= =json-glib-devel= |
+| GIR | =gobject-introspection-devel= |
+| WASI modules =gwasm= drives | =clang= =lld= =wasi-libc-devel= =wasi-libc-static= =wasmedge= |
+| =gwasm --container= and the image targets | =podman= =buildah= |
+
+The host GLib this was written against is 2.88. =clang=, the WASI sysroot, and =wasmedge= are not required to compile wasm-glib or to run =make tests=. They are required for =make example= and for a real =gwasm build=.
+There is no Emscripten package in the Fedora repositories this project queried. =wasmtime= was not in that query either. The runtime the image installs is =wasmedge=.
+
+* Targets
+
+#+begin_src sh
+make                 # libwasm-glib and gwasm, into build/release
+make tests           # build and run the hermetic suite
+make gir             # WasmGlib-1.0.gir and the typelib
+make example         # compile examples/hello (needs the WASI toolchain)
+make container-build # gwasm --container build examples/hello (needs the image)
+make print-deps      # print the package names above
+make show-config     # version, compiler, prefix, image tag
+make DEBUG=1         # build/debug, -g -O0
+make DEBUG=1 ASAN=1  # sanitizers; also rebuilds deps/yaml-glib into its debug tree
+make clean           # this build type only
+#+end_src
+
+=make test= is the same target as =make tests=. Success prints =Test binaries passed: N, failed: 0=.
+Never =make -j clean all=. Clean and the build do not order against each other under parallel make.
+=BUILD_GIR= defaults to 0. =make gir= still generates the GIR. The scanner is invoked with =--warn-all=. Public gtk-doc lives in the headers only, so the =.c= files do not repeat it.
+Warnings are =-Wall -Wextra -Wformat=2 -Wshadow -Werror= and =-std=gnu89=. There is no =-Wno-*=. yaml-glib is compiled by its own makefile, which does use =-Wno-unused-parameter=. That flag is not ours.
+
+* Layout of a build
+
+=build/release/= (or =build/debug/=) holds =gwasm=, =libwasm-glib-1.0.a=, =libwasm-glib-1.0.so.0.1.0=, the soname symlink, the =.pc= file, and the test binaries. =gwasm= is linked with an rpath of =$ORIGIN= and =$ORIGIN/../lib64= (or =lib= on Debian), so the build-tree binary finds the library beside it and an installed Fedora binary finds it in =../lib64=.
+=src/wg-version.h= is generated from =src/wg-version.h.in= and is gitignored.
+
+* Install
+
+=make install PREFIX=/usr= installs the binary, the shared library, the headers under =$(includedir)/wasm-glib=, the pkg-config file, and the GIR data. The =.pc= file =Requires= =glib-2.0=, =gobject-2.0=, and =gio-2.0=. =yaml-0.1= and =json-glib-1.0= are =Requires.private= because yaml-glib is inside the shared object.
+=LIBDIR= is =$(PREFIX)/lib64= when =/usr/lib64= exists and this is not Debian. Override with =LIBDIR==.
+
+* Tests
+
+=tests/test-spec.c=, =test-plan.c=, =test-build.c=, and =test-cli.c= are four binaries. They use =G_TEST_OPTION_ISOLATE_DIRS= and temporary directories. Plan tests assert argv. Build tests use a shell script as the compiler. Nothing in =make tests= calls the real WASI toolchain or reads =WASI_SYSROOT= (the CLI test unsets it around the spawn).
+=WG_SOURCE_DIR= is compiled into the tests so =/plan/example= can load =examples/hello/wasm-spec.yaml=. =WG_GWASM= is the path =make tests= passes to the CLI binary.

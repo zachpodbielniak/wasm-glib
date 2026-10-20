@@ -1,0 +1,8 @@
+build/
+src/wg-version.h
+trees/
+*.o
+*.d
+*.gcda
+*.gcno
+*.gcov

@@ -1,0 +1,103 @@
+#+title: wasm-spec.yaml
+#+description: The spec file gwasm reads
+#+authors: Zach Podbielniak
+#+categories: wasm-glib spec
+#+created: 2026-10-20T00:00:00-04:00
+#+updated: 2026-10-20T00:00:00-04:00
+#+version: 0.1.0
+
+* Shape
+
+The file is a YAML mapping. Unknown keys are an error. A key that is present as the wrong kind of node is an error. Comments are allowed. Flow sequences (=cflags: [-std=gnu89]=) are accepted because the parser is libyaml.
+=gwasm init DIR= writes a starter file and =src/main.c=. It refuses to overwrite either one.
+
+#+begin_src yaml
+name: hello
+version: "0.1.0"
+runtime: wasi
+cflags:
+  - -std=gnu89
+  - -Wall
+  - -Wextra
+includes: []
+ldflags: []
+packages: []
+toolchain:
+  cc: clang
+  target: wasm32-wasi
+  sysroot: /usr/wasm32-wasi
+  pkg-config: pkg-config
+  pkg-config-path: ""
+  pkg-config-sysroot-dir: ""
+output:
+  directory: build/wasm
+  module: hello.wasm
+targets:
+  - name: hello
+    kind: executable
+    sources:
+      - src/main.c
+    includes: []
+    cflags: []
+    ldflags: []
+    packages: []
+    libs:
+      - m
+    exports:
+      - hello_export
+#+end_src
+
+* Top level
+
+| Key | Required | Default | Meaning |
+| =name= | yes |  | Project name. No whitespace, no slash. Used as the module basename when there is one target and =output.module= is unset |
+| =version= | no | =0.0.0= | Recorded on the spec. Must be a non-empty string if present |
+| =runtime= | no | =wasi= | =wasi= or =emscripten= |
+| =cflags= | no | empty | Compiler arguments for every target. Each list item is one argv element, not a shell string |
+| =includes= | no | empty | Include directories for every target. Each becomes =-I= plus the path resolved from the spec directory |
+| =ldflags= | no | empty | Linker arguments for every target, one argv element each |
+| =packages= | no | empty | pkg-config names for every target. They must already be built for the runtime. Host =glib2-devel= does not count |
+| =toolchain= | no | empty override | See below |
+| =output= | no | directory =build/wasm= | See below |
+| =targets= | yes |  | One or more targets. Empty is an error. Duplicate names are an error |
+
+* toolchain
+
+Every field is optional. A blank field leaves the builder's default in place.
+
+| Key | Default when blank |
+| =cc= | =clang= for =wasi=, =emcc= for =emscripten=. A relative path is resolved from the spec directory. =gwasm --cc= replaces this |
+| =target= | =wasm32-wasi= for WASI. Ignored for Emscripten, which must not be passed =--target= |
+| =sysroot= | unset. Passed as =--sysroot=PATH= only when set. Relative paths resolve from the spec directory. Precedence when using =gwasm= is =--sysroot=, then this key, then =WASI_SYSROOT= for a WASI runtime only |
+| =pkg-config= | =pkg-config= |
+| =pkg-config-path= | unset. Becomes =PKG_CONFIG_PATH= |
+| =pkg-config-sysroot-dir= | unset. Becomes =PKG_CONFIG_SYSROOT_DIR=. A relative path resolves from the spec directory |
+
+* output
+
+| Key | Meaning |
+| =directory= | Where modules and =obj/= go. Default =build/wasm=. Relative to the spec directory. =gwasm -o= replaces it |
+| =module= | Filename for a one-target spec. A value containing a slash is a path relative to the spec directory. A bare filename is placed in =directory=. Invalid to rely on when there is more than one target: it is ignored and each target is named from its own name |
+
+* targets
+
+| Key | Required | Default | Meaning |
+| =name= | yes |  | No whitespace, no slash. Unique in the file. Object files go under =obj/<name>/= |
+| =kind= | no | =executable= | =executable= or =library= |
+| =sources= | yes |  | At least one path, relative to the spec directory. Must exist when the plan is built. A scalar here is an error; it has to be a sequence |
+| =includes= | no | empty | Extra =-I= paths, after the spec includes |
+| =cflags= | no | empty | Extra compile arguments, after the spec cflags |
+| =ldflags= | no | empty | Extra link arguments, after the spec ldflags |
+| =packages= | no | empty | Extra pkg-config names, queried separately from the spec packages |
+| =libs= | no | empty | A name becomes =-lname=. An entry that already starts with =-= is copied through, so =-lm= and =m= are the same link |
+| =exports= | no | empty | WASI: each symbol is =-Wl,--export=SYM= on the link of that target. Emscripten: one =-sEXPORTED_FUNCTIONS=[_sym,...]=, with =_= prefixed when missing. A WASI library also gets =-mexec-model=reactor=. An Emscripten library also gets =-sSIDE_MODULE=1= |
+
+* What the two runtimes emit
+
+A WASI executable is =clang --target=wasm32-wasi= plus =--sysroot== when one is set, then the objects, and a =.wasm= output. A WASI library is the same command with the reactor model and the export flags.
+An Emscripten executable is =emcc= with no triple, optional exports, and a =.js= output. An Emscripten library adds the side-module flag. See [[file:architecture.org][architecture.org]] for the object-file name and the single-target versus multi-target output rule.
+
+* Validation
+
+=wg_spec_validate()= checks the name, a non-empty version, a non-empty output directory, one or more targets, unique target names, and at least one source per target. It does not stat the sources.
+=gwasm validate= goes further: it builds the plan, so sources must exist and pkg-config must succeed. It prints nothing on success.

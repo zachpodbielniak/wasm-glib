@@ -1,0 +1,16 @@
+#+title: wasm-glib
+#+description: Host-side driver that builds C projects into WebAssembly from wasm-spec.yaml
+#+authors: Zach Podbielniak
+#+categories: wasm-glib
+#+created: 2026-10-20T00:00:00-04:00
+#+updated: 2026-10-20T00:00:00-04:00
+#+version: 0.1.0
+
+* wasm-glib
+
+=gwasm= and =libwasm-glib= turn a =wasm-spec.yaml= into compiler and linker commands for WASI or Emscripten.
+This is a host program. It does not port GLib to WebAssembly, and a spec that lists =glib-2.0= only works when that package was already cross-built for the target.
+The library is =libwasm-glib-1.0= (=Wg= / =wg_= / =WG_=), GIR namespace =WasmGlib-1.0=. The binary is =gwasm=. License: AGPL-3.0-or-later.
+
+=gwasm --container build= runs that build inside the image, so the host does not need clang. The image still has no emscripten and no WASI build of GLib.
+Start with [[file:docs/00_index.org][docs/00_index.org]]. The boundary of what 0.1 can deliver is [[file:docs/limitations.org][docs/limitations.org]].

@@ -1,0 +1,20 @@
+#+title: wasm-glib documentation
+#+description: Index of the wasm-glib documentation tree
+#+authors: Zach Podbielniak
+#+categories: wasm-glib index
+#+created: 2026-10-20T00:00:00-04:00
+#+updated: 2026-10-20T00:00:00-04:00
+#+version: 0.1.0
+
+* Overview
+
+- [[file:architecture.org][architecture.org]]: what the library owns, how a spec becomes argv, and how yaml-glib is linked
+- [[file:building.org][building.org]]: Fedora packages, make targets, install layout, GIR
+- [[file:wasm-spec.org][wasm-spec.org]]: every key in =wasm-spec.yaml=, defaults, and how flags become arguments
+- [[file:cli.org][cli.org]]: =gwasm= commands, overrides, exit codes, and the plan YAML contract
+- [[file:container.org][container.org]]: the fedora:44 image, =build-container=, and =push-container=
+- [[file:limitations.org][limitations.org]]: what 0.1 does not do, including GLib-on-WASI and Emscripten in the image
+
+* Example
+
+=examples/hello/= is a WASI command module with no packages. =make example= compiles it when clang and the Fedora WASI sysroot are installed. =make tests= does not.
