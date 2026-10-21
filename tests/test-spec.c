@@ -214,6 +214,32 @@ test_spec_setters(void)
 		==, "src/main.c");
 }
 
+/* The gobject example names a wasm sysroot. Planning it needs that tree. */
+static void
+test_spec_example_gobject(void)
+{
+	g_autoptr(WgSpec) spec = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *spec_path = NULL;
+	const gchar * const *packages;
+	const gchar * const *sources;
+
+	spec_path = g_build_filename(WG_SOURCE_DIR, "examples", "gobject",
+		"wasm-spec.yaml", NULL);
+	spec = wg_spec_load_file(spec_path, &error);
+	g_assert_no_error(error);
+	g_assert_cmpint(wg_spec_get_runtime(spec), ==, WG_RUNTIME_EMSCRIPTEN);
+	packages = wg_spec_get_packages(spec);
+	g_assert_cmpstr(packages[0], ==, "glib-2.0");
+	g_assert_cmpstr(packages[1], ==, "gobject-2.0");
+	g_assert_null(packages[2]);
+	g_assert_cmpuint(wg_spec_get_n_targets(spec), ==, 1);
+	sources = wg_target_get_sources(wg_spec_get_target(spec, 0));
+	g_assert_cmpstr(sources[0], ==, "src/demo-counter.c");
+	g_assert_cmpstr(sources[1], ==, "src/main.c");
+	g_assert_null(sources[2]);
+}
+
 int
 main(
 	int   argc,
@@ -231,6 +257,7 @@ main(
 	g_test_add_func("/spec/bad-runtime", test_spec_bad_runtime);
 	g_test_add_func("/spec/not-a-mapping", test_spec_not_a_mapping);
 	g_test_add_func("/spec/setters", test_spec_setters);
+	g_test_add_func("/spec/example-gobject", test_spec_example_gobject);
 
 	return g_test_run();
 }

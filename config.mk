@@ -12,7 +12,7 @@
 PROJECT_NAME := wasm-glib
 VERSION_MAJOR := 0
 VERSION_MINOR := 1
-VERSION_MICRO := 0
+VERSION_MICRO := 1
 VERSION := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 API_VERSION := 1.0
 SO_VERSION := $(VERSION_MAJOR)
@@ -156,6 +156,8 @@ BASE_IMAGE_VERSION ?= 44
 IMAGE ?= quay.io/zachpodbielniak/wasm-glib
 TAG ?= $(VERSION)
 PLATFORM ?= linux/amd64,linux/aarch64
+# Fedora has no emscripten package. The image clones this emsdk tag.
+EMSCRIPTEN_VERSION ?= 6.0.13
 
 # ── Fedora packages (reported, never installed from this file) ───────
 FEDORA_DEPS_TOOLS := gcc make pkgconf-pkg-config
@@ -174,9 +176,11 @@ show-config:
 	@echo "LIBDIR   $(LIBDIR)"
 	@echo "OUTDIR   $(OUTDIR)"
 	@echo "IMAGE    $(IMAGE):$(TAG)"
+	@echo "EMSDK    $(EMSCRIPTEN_VERSION)"
 
 print-deps:
 	@echo "Build:     $(FEDORA_DEPS_TOOLS) $(FEDORA_DEPS_REQUIRED)"
 	@echo "GIR:       $(FEDORA_DEPS_GIR)"
 	@echo "WASM:      $(FEDORA_DEPS_WASM)"
 	@echo "Container: $(FEDORA_DEPS_CONTAINER)"
+	@echo "Emscripten: emsdk $(EMSCRIPTEN_VERSION) in the image (no Fedora package)"

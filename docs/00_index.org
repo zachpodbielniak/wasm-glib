@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: wasm-glib index
 #+created: 2026-10-20T00:00:00-04:00
-#+updated: 2026-10-20T00:00:00-04:00
-#+version: 0.1.0
+#+updated: 2026-10-20T23:01:28-04:00
+#+version: 0.1.1
 
 * Overview
 
@@ -13,8 +13,10 @@
 - [[file:wasm-spec.org][wasm-spec.org]]: every key in =wasm-spec.yaml=, defaults, and how flags become arguments
 - [[file:cli.org][cli.org]]: =gwasm= commands, overrides, exit codes, and the plan YAML contract
 - [[file:container.org][container.org]]: the fedora:44 image, =build-container=, and =push-container=
-- [[file:limitations.org][limitations.org]]: what 0.1 does not do, including GLib-on-WASI and Emscripten in the image
+- [[file:limitations.org][limitations.org]]: what 0.1 does not do, including GLib-on-WASI. The image includes =emcc= from emsdk
 
 * Example
 
-=examples/hello/= is a WASI command module with no packages. =make example= compiles it when clang and the Fedora WASI sysroot are installed. =make tests= does not.
+=examples/hello/wasm-spec.yaml= is the Emscripten example. =output.module= is =hello.html= and =ldflags= passes =-sSINGLE_FILE=1=, so =emcc= writes the page with the wasm inside =hello.js=. =make example-browser= builds it with =gwasm --container=. Open =file:///…/examples/hello/build/wasm/hello.html= (three slashes) or serve that directory over HTTP. A bare path =/var/…/hello.html= is not a URI.
+=examples/hello/wasi-spec.yaml= is the same program as a WASI command module. =make example= compiles it when clang and the Fedora WASI sysroot are installed. =make tests= does not compile either spec.
+=examples/gobject/wasm-spec.yaml= links =glib-2.0= and =gobject-2.0= from a static Emscripten sysroot built by =make example-gobject-sysroot= (zlib, libffi, and a patched GLib 2.89.3). =make example-gobject= compiles it. The page is =examples/gobject/build/wasm/counter.html=. Serve that directory with =Cross-Origin-Opener-Policy: same-origin= and =Cross-Origin-Embedder-Policy: require-corp=. The link uses =-pthread=, so =file:///= cannot start it.

@@ -1,6 +1,13 @@
+# A bare name matches only the context root. deps/yaml-glib/build is an
+# arch-specific archive; copying it makes aarch64 link the host's x86_64 objects.
 build
+**/build
+deps/yaml-glib/build
 trees
 .git
 **/*.o
 **/*.d
+**/*.a
 src/wg-version.h
+examples/gobject/sysroot
+examples/gobject/deps

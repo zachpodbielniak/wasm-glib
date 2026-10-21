@@ -665,8 +665,8 @@ main(
 		"--container runs the same command inside\n"
 		"quay.io/zachpodbielniak/wasm-glib:" WG_VERSION ".\n"
 		"The project is mounted at the same path, so output paths stay valid\n"
-		"on the host. The image supplies clang and the WASI sysroot.\n"
-		"It does not supply emcc.\n");
+		"on the host. The image supplies clang, the WASI sysroot, and emcc.\n"
+		"emcc comes from emsdk. Fedora has no emscripten package.\n");
 	g_option_context_add_main_entries(context, entries, NULL);
 
 	if (!g_option_context_parse(context, &argc, &argv, &error))

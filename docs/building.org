@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: wasm-glib building
 #+created: 2026-10-20T00:00:00-04:00
-#+updated: 2026-10-20T18:00:00-04:00
-#+version: 0.1.0
+#+updated: 2026-10-20T23:01:28-04:00
+#+version: 0.1.1
 
 * Packages
 
@@ -17,7 +17,7 @@
 | =gwasm --container= and the image targets | =podman= =buildah= |
 
 The host GLib this was written against is 2.88. =clang=, the WASI sysroot, and =wasmedge= are not required to compile wasm-glib or to run =make tests=. They are required for =make example= and for a real =gwasm build=.
-There is no Emscripten package in the Fedora repositories this project queried. =wasmtime= was not in that query either. The runtime the image installs is =wasmedge=.
+There is no Emscripten package in the Fedora repositories this project queried. The image installs emsdk =6.0.13= instead. =wasmtime= was not in that query either. The WASI runtime the image installs is =wasmedge=.
 
 * Targets
 
@@ -25,8 +25,11 @@ There is no Emscripten package in the Fedora repositories this project queried. 
 make                 # libwasm-glib and gwasm, into build/release
 make tests           # build and run the hermetic suite
 make gir             # WasmGlib-1.0.gir and the typelib
-make example         # compile examples/hello (needs the WASI toolchain)
-make container-build # gwasm --container build examples/hello (needs the image)
+make example         # compile examples/hello/wasi-spec.yaml (needs the WASI toolchain)
+make example-browser # compile examples/hello/wasm-spec.yaml to HTML (needs the image)
+make example-gobject-sysroot # static emscripten GLib into examples/gobject/sysroot
+make example-gobject # compile examples/gobject/wasm-spec.yaml (needs that sysroot)
+make container-build # gwasm --container build examples/hello/wasm-spec.yaml (needs the image)
 make print-deps      # print the package names above
 make show-config     # version, compiler, prefix, image tag
 make DEBUG=1         # build/debug, -g -O0
@@ -41,7 +44,7 @@ Warnings are =-Wall -Wextra -Wformat=2 -Wshadow -Werror= and =-std=gnu89=. There
 
 * Layout of a build
 
-=build/release/= (or =build/debug/=) holds =gwasm=, =libwasm-glib-1.0.a=, =libwasm-glib-1.0.so.0.1.0=, the soname symlink, the =.pc= file, and the test binaries. =gwasm= is linked with an rpath of =$ORIGIN= and =$ORIGIN/../lib64= (or =lib= on Debian), so the build-tree binary finds the library beside it and an installed Fedora binary finds it in =../lib64=.
+=build/release/= (or =build/debug/=) holds =gwasm=, =libwasm-glib-1.0.a=, =libwasm-glib-1.0.so.0.1.1=, the soname symlink, the =.pc= file, and the test binaries. =gwasm= is linked with an rpath of =$ORIGIN= and =$ORIGIN/../lib64= (or =lib= on Debian), so the build-tree binary finds the library beside it and an installed Fedora binary finds it in =../lib64=.
 =src/wg-version.h= is generated from =src/wg-version.h.in= and is gitignored.
 
 * Install
@@ -52,4 +55,4 @@ Warnings are =-Wall -Wextra -Wformat=2 -Wshadow -Werror= and =-std=gnu89=. There
 * Tests
 
 =tests/test-spec.c=, =test-plan.c=, =test-build.c=, and =test-cli.c= are four binaries. They use =G_TEST_OPTION_ISOLATE_DIRS= and temporary directories. Plan tests assert argv. Build tests use a shell script as the compiler. Nothing in =make tests= calls the real WASI toolchain or reads =WASI_SYSROOT= (the CLI test unsets it around the spawn).
-=WG_SOURCE_DIR= is compiled into the tests so =/plan/example= can load =examples/hello/wasm-spec.yaml=. =WG_GWASM= is the path =make tests= passes to the CLI binary.
+=WG_SOURCE_DIR= is compiled into the tests so =/plan/example= can load =examples/hello/wasm-spec.yaml= and =/plan/example-wasi= can load =wasi-spec.yaml=. =WG_GWASM= is the path =make tests= passes to the CLI binary.

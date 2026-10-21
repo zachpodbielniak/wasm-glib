@@ -1,21 +1,23 @@
 name: hello
 version: "0.1.0"
-runtime: wasi
+runtime: emscripten
 cflags:
   - -std=gnu89
   - -Wall
   - -Wextra
 output:
   directory: build/wasm
+  # emcc writes the shell and embeds the wasm in the JS (-sSINGLE_FILE).
+  # gwasm does not write the page. Open the file:// URI, three slashes.
+  module: hello.html
+ldflags:
+  - -sSINGLE_FILE=1
 targets:
   - name: hello
     kind: executable
     sources:
       - src/main.c
-# Fedora: dnf install clang lld wasi-libc-devel wasi-libc-static
-# then either uncomment the toolchain or export WASI_SYSROOT.
-# toolchain:
-#   sysroot: /usr/wasm32-wasi
+# The WASI build of this same program is wasi-spec.yaml.
 # packages are pkg-config names already cross-built for this runtime.
 # The host glib2-devel does not satisfy them.
 # packages:

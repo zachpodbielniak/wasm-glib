@@ -3,21 +3,22 @@
 #+authors: Zach Podbielniak
 #+categories: wasm-glib limitations
 #+created: 2026-10-20T00:00:00-04:00
-#+updated: 2026-10-20T18:00:00-04:00
-#+version: 0.1.0
+#+updated: 2026-10-20T23:01:28-04:00
+#+version: 0.1.1
 
 * Not a GLib-to-WASM port
 
 =gwasm= runs on the host. It writes argv for =clang= or =emcc= and runs those programs. It does not compile GLib, GObject, or GIO for =wasm32-wasi= or for Emscripten, and it does not rewrite a GLib program so that it links without those libraries.
 A project that =#include=s =<glib.h>= and lists =glib-2.0= under =packages= will fail at the cross compile until a sysroot exists where that package was built for the same runtime. The host's =glib2-devel= is the library this repo itself links against. It is not the target GLib.
+=examples/gobject= is that shape for Emscripten. =build-sysroot.sh= downloads zlib 1.3.2, libffi 3.7.1, and GLib 2.89.3, applies Kleis Auke Wolthuizen's wasm-vips patch (upstream GLib is not an Emscripten target), and installs a static sysroot. =wasm-spec.yaml= then lists =glib-2.0= and =gobject-2.0=. The link uses =-pthread= because that patch's GObject needs wasm atomics. =make tests= does not build the sysroot or the module. WASI still has no GLib here.
 
 * WASI GLib is future work
 
 The container installs the Fedora WASI C library (=wasi-libc-devel=, =wasi-libc-static=) and sets =WASI_SYSROOT=/usr/wasm32-wasi=. It does not install a WASI build of GLib. Shipping one, and teaching =packages= to find it, is later work. Until then, a module that needs GLib needs a sysroot you built yourself, mounted in and named by =toolchain.sysroot= or =WASI_SYSROOT=.
 
-* Emscripten is not in the image
+* Emscripten comes from emsdk
 
-Fedora 44 has no Emscripten package that this image can install. =runtime: emscripten= is implemented: the plan uses =emcc=, omits =--target=, and emits =-sSIDE_MODULE=1= or =-sEXPORTED_FUNCTIONS=. The published image can build WASI modules. It cannot build browser modules. =gwasm --container= does not change that: the shim only provides the tools the image actually contains.
+Fedora 44 has no Emscripten package. The image installs emsdk =6.0.13= and puts =emcc= on =PATH=. =runtime: emscripten= uses that =emcc=, omits =--target=, and emits =-sSIDE_MODULE=1= or =-sEXPORTED_FUNCTIONS=. With no =output.module=, the link output is a =.js= file and =emcc= writes the =.wasm= beside it. =gwasm= does not write HTML. A one-target =output.module= that ends in =.html= is passed as =emcc -o= that path, and =emcc= writes the shell page, the =.js= loader, and the =.wasm=. =examples/hello/wasm-spec.yaml= is that shape and passes =-sSINGLE_FILE=1=, so the wasm is inside the JS and the page runs from a =file:///= URI. Without that flag, =file://= cannot fetch the module. A bare filesystem path is not a URI: WebKit reads =https:///var/…= as the host =var=.
 
 * Targets do not link each other
 
@@ -25,5 +26,5 @@ Each entry under =targets= is one module. 0.1 does not add one target's output t
 
 * What a successful 0.1 build actually is
 
-A WASI command or reactor module, or an Emscripten executable or side module, produced from C sources and flags you wrote down. =examples/hello= is the shape that works with the Fedora WASI packages alone: ISO C, no GLib, =printf=, linked by clang against wasi-libc.
+A WASI command or reactor module, or an Emscripten executable or side module, produced from C sources and flags you wrote down. =examples/hello/wasi-spec.yaml= is the shape that works with the Fedora WASI packages alone: ISO C, no GLib, =printf=, linked by clang against wasi-libc with =-nodefaultlibs -lc=. That skips compiler-rt. Fedora does not package the wasm builtins, and the programs tried here (printf, 64-bit division, and =libm=) link without them.
 Running that module is =wasmedge= on the WASI path. =gwasm= does not execute the module it just wrote. The container includes =wasmedge= so you can.

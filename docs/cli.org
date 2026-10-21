@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: wasm-glib cli
 #+created: 2026-10-20T00:00:00-04:00
-#+updated: 2026-10-20T18:00:00-04:00
-#+version: 0.1.0
+#+updated: 2026-10-20T23:01:28-04:00
+#+version: 0.1.1
 
 * Commands
 
@@ -26,9 +26,9 @@
 | =--cc COMPILER= | Replace =toolchain.cc= |
 | =--sysroot DIR= | Replace =toolchain.sysroot= |
 | =--container= | Run this command inside the wasm-glib image with podman. The host does not need clang |
-| =--container-image IMAGE= | Image for =--container=. Default =quay.io/zachpodbielniak/wasm-glib:0.1.0= |
+| =--container-image IMAGE= | Image for =--container=. Default =quay.io/zachpodbielniak/wasm-glib:0.1.1= |
 | =-h=, =--help= | Usage, command list, and examples |
-| =-v=, =--version= | =gwasm 0.1.0= |
+| =-v=, =--version= | =gwasm 0.1.1= |
 | =--license= | Short AGPL-3.0-or-later notice. The full text is the =LICENSE= file |
 
 Sysroot precedence, WASI only: =--sysroot=, then =toolchain.sysroot= from the file, then the =WASI_SYSROOT= environment variable. Emscripten does not consult =WASI_SYSROOT=. The library call =wg_builder_plan()= does not consult it either. A program that links libwasm-glib and wants that variable has to set the toolchain itself, the way =gwasm= does.
@@ -40,8 +40,10 @@ Sysroot precedence, WASI only: =--sysroot=, then =toolchain.sysroot= from the fi
 The project directory is mounted at the same absolute path (= -v "$PWD:$PWD:Z"=, and =-w= that path), so the paths =gwasm build= prints exist on the host. A spec, =--output=, or =--sysroot= outside that directory is mounted too. =--output= is created on the host first when it is outside the project. A custom sysroot is mounted read-only (=ro,Z=).
 Paths under =/usr= are not mounted. =/usr/wasm32-wasi= is the sysroot inside the image, and mounting the host's =/usr= over it would hide clang. =--sysroot /usr/wasm32-wasi= is forwarded as a container path and left unmounted.
 The host's =WASI_SYSROOT= is not passed into the container. The image sets that variable itself. =--container= is not forwarded, so the inner =gwasm= cannot start another container.
-=--version= and =--license= still run on the host. A missing =podman= exits 2. The image supplies clang, lld, wasi-libc, and wasmedge. It does not supply =emcc=.
+=--version= and =--license= still run on the host. A missing =podman= exits 2. The image supplies clang, lld, wasi-libc, wasmedge, and =emcc=.
 =make container-build= is =gwasm --container build examples/hello/wasm-spec.yaml=. Override the spec with =SPEC==. The image has to exist first (=make build-container=, or a pulled tag of the same version).
+=make example-browser= is the same shim for =examples/hello/wasm-spec.yaml=. That spec sets =output.module= to =hello.html= and =-sSINGLE_FILE=1=, so =emcc= writes the shell page with the wasm embedded. Open the =file:///= URI or serve =examples/hello/build/wasm= over HTTP. =examples/hello/wasi-spec.yaml= is the WASI build of the same program.
+=make example-gobject-sysroot= runs =examples/gobject/build-sysroot.sh= in the image after installing =meson=, =ninja-build=, =curl=, =patch=, and =xz=. =make example-gobject= then builds that spec. The sysroot is not part of the image.
 
 * Exit status
 

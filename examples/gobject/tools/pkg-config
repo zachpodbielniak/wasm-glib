@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# pkg-config wrapper for the emscripten GLib sysroot.
+#
+# Copyright (C) 2026 Zach Podbielniak
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# gwasm calls this program as `pkg-config --cflags` and `--libs`.
+# A static-only sysroot keeps libffi in Libs.private, which pkg-config
+# hides unless --static is set.
+#
+# PKG_CONFIG_LIBDIR drops the host search path. Without that, a missing
+# or relative PKG_CONFIG_PATH falls through to /usr/lib64 and the link
+# uses the host glib2-devel, which is not wasm.
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PKG_CONFIG_ALLOW_CROSS=1
+export PKG_CONFIG_PATH="${root}/sysroot/lib/pkgconfig"
+export PKG_CONFIG_LIBDIR="${PKG_CONFIG_PATH}"
+unset PKG_CONFIG_SYSROOT_DIR
+exec pkg-config --static "$@"

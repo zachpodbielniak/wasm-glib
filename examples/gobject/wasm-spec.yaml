@@ -1,0 +1,35 @@
+name: gobject
+version: "0.1.0"
+runtime: emscripten
+cflags:
+  - -std=gnu89
+  - -Wall
+  - -Wextra
+  - -pthread
+output:
+  directory: build/wasm
+  # emcc writes the shell. The wasm is embedded (-sSINGLE_FILE).
+  module: counter.html
+ldflags:
+  # -pthread needs SharedArrayBuffer. Serve the page with
+  # Cross-Origin-Opener-Policy: same-origin and
+  # Cross-Origin-Embedder-Policy: require-corp. file:// will not run it.
+  - -sSINGLE_FILE=1
+  - -pthread
+  - -sPTHREAD_POOL_SIZE=1
+  - -sEXIT_RUNTIME=1
+  - -sENVIRONMENT=web,node
+packages:
+  - glib-2.0
+  - gobject-2.0
+toolchain:
+  # Adds --static so libffi from Libs.private is linked.
+  pkg-config: tools/pkg-config
+  # Produced by build-sysroot.sh. Not the host glib2-devel.
+  pkg-config-path: sysroot/lib/pkgconfig
+targets:
+  - name: counter
+    kind: executable
+    sources:
+      - src/demo-counter.c
+      - src/main.c

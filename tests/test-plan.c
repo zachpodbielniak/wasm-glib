@@ -114,9 +114,21 @@ test_plan_wasi(
 	g_assert_true(g_str_has_suffix(
 		wg_command_get_argv(compile)[g_strv_length((gchar **)wg_command_get_argv(compile)) - 1],
 		"/src/main.c"));
+	g_assert_true(wg_test_argv_has(link, "-nodefaultlibs"));
 	g_assert_true(wg_test_argv_has(link, "-lm"));
 	g_assert_true(wg_test_argv_has(link, "-Wl,--export=hello_export"));
 	g_assert_false(wg_test_argv_has(link, "-mexec-model=reactor"));
+	g_assert_false(wg_test_argv_has(compile, "-nodefaultlibs"));
+	g_assert_false(wg_test_argv_has(compile, "-lc"));
+	{
+		const gchar * const *link_argv;
+		guint n;
+
+		link_argv = wg_command_get_argv(link);
+		n = g_strv_length((gchar **)link_argv);
+		g_assert_cmpuint(n, >, 0);
+		g_assert_cmpstr(link_argv[n - 1], ==, "-lc");
+	}
 }
 
 static void
@@ -142,9 +154,59 @@ test_plan_emscripten_library(
 	link = wg_test_find_command(plan, "link ");
 	g_assert_true(wg_test_argv_has(link, "emcc"));
 	g_assert_false(wg_test_argv_has(link, "--target=wasm32-wasi"));
+	g_assert_false(wg_test_argv_has(link, "-nodefaultlibs"));
+	g_assert_false(wg_test_argv_has(link, "-lc"));
 	g_assert_true(wg_test_argv_has(link, "-sSIDE_MODULE=1"));
 	g_assert_true(wg_test_argv_has(link, "-sEXPORTED_FUNCTIONS=[_main,_wg_start]"));
 	g_assert_true(g_str_has_suffix(wg_plan_get_output(plan, 0), "/app.js"));
+}
+
+/*
+ * A one-target output.module of hello.html is the link -o. emcc, not
+ * gwasm, writes the shell when that path ends in .html. The default
+ * with no module stays .js, which /plan/emscripten-library already checks.
+ */
+static void
+test_plan_emscripten_html(
+	PlanFixture *fixture,
+	gconstpointer user_data
+){
+	g_autoptr(WgPlan) plan = NULL;
+	g_autoptr(GError) error = NULL;
+	WgCommand *link;
+	const gchar * const *link_argv;
+	guint n;
+	guint i;
+	gboolean saw_html;
+	const gchar *yaml =
+		"name: browser\n"
+		"runtime: emscripten\n"
+		"output:\n"
+		"  module: hello.html\n"
+		"targets:\n"
+		"  - name: hello\n"
+		"    sources: [src/main.c]\n";
+
+	(void)user_data;
+	plan = plan_text(fixture, yaml, &error);
+	g_assert_no_error(error);
+	g_assert_true(g_str_has_suffix(wg_plan_get_output(plan, 0), "/hello.html"));
+	link = wg_test_find_command(plan, "link ");
+	g_assert_nonnull(link);
+	g_assert_true(wg_test_argv_has(link, "emcc"));
+	g_assert_false(wg_test_argv_has(link, "--target=wasm32-wasi"));
+	g_assert_false(wg_test_argv_has(link, "-nodefaultlibs"));
+	g_assert_false(wg_test_argv_has(link, "-lc"));
+	link_argv = wg_command_get_argv(link);
+	n = g_strv_length((gchar **)link_argv);
+	saw_html = FALSE;
+	for (i = 0; i + 1 < n; i++)
+	{
+		if (g_strcmp0(link_argv[i], "-o") == 0 &&
+			g_str_has_suffix(link_argv[i + 1], "/hello.html"))
+			saw_html = TRUE;
+	}
+	g_assert_true(saw_html);
 }
 
 static void
@@ -294,6 +356,55 @@ test_plan_pkg_config_fails(
 	g_assert_nonnull(strstr(error->message, "missing"));
 }
 
+/* A relative pkg-config-path is from the spec directory, not the cwd. */
+static void
+test_plan_pkg_config_path(
+	PlanFixture *fixture,
+	gconstpointer user_data
+){
+	g_autoptr(WgPlan) plan = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *tools = NULL;
+	g_autofree gchar *script = NULL;
+	g_autofree gchar *pc = NULL;
+	g_autofree gchar *flag = NULL;
+	WgCommand *compile;
+	const gchar *yaml =
+		"name: hello\n"
+		"packages: [fake-1.0]\n"
+		"toolchain:\n"
+		"  pkg-config: tools/pkg-config\n"
+		"  pkg-config-path: pc\n"
+		"targets:\n"
+		"  - name: hello\n"
+		"    sources: [src/main.c]\n";
+	const gchar *body =
+		"#!/bin/bash\n"
+		"if [[ \"$1\" == \"--cflags\" ]]; then\n"
+		"    echo \"-I${PKG_CONFIG_PATH}\"\n"
+		"    exit 0\n"
+		"fi\n"
+		"if [[ \"$1\" == \"--libs\" ]]; then\n"
+		"    echo '-lfake'\n"
+		"    exit 0\n"
+		"fi\n"
+		"exit 1\n";
+
+	(void)user_data;
+	tools = g_build_filename(fixture->dir, "tools", NULL);
+	script = g_build_filename(fixture->dir, "tools", "pkg-config", NULL);
+	pc = g_build_filename(fixture->dir, "pc", NULL);
+	flag = g_strdup_printf("-I%s", pc);
+	g_assert_cmpint(g_mkdir_with_parents(tools, 0700), ==, 0);
+	g_assert_true(wg_test_write_executable(script, body, &error));
+	g_assert_no_error(error);
+
+	plan = plan_text(fixture, yaml, &error);
+	g_assert_no_error(error);
+	compile = wg_test_find_command(plan, "compile ");
+	g_assert_true(wg_test_argv_has(compile, flag));
+}
+
 static void
 test_plan_example(void)
 {
@@ -310,14 +421,74 @@ test_plan_example(void)
 	project_dir = g_path_get_dirname(spec_path);
 	spec = wg_spec_load_file(spec_path, &error);
 	g_assert_no_error(error);
+	g_assert_cmpint(wg_spec_get_runtime(spec), ==, WG_RUNTIME_EMSCRIPTEN);
 	builder = wg_builder_new(spec, project_dir);
 	plan = wg_builder_plan(builder, &error);
 	g_assert_no_error(error);
+	g_assert_true(g_str_has_suffix(wg_plan_get_output(plan, 0), "/hello.html"));
 	g_assert_true(wg_test_argv_has(
 		wg_test_find_command(plan, "compile "), "-std=gnu89"));
+	g_assert_true(wg_test_argv_has(
+		wg_test_find_command(plan, "link "), "emcc"));
+	g_assert_true(wg_test_argv_has(
+		wg_test_find_command(plan, "link "), "-sSINGLE_FILE=1"));
+	yaml = wg_plan_to_yaml(plan);
+	g_assert_nonnull(strstr(yaml, "hello.html"));
+	g_assert_nonnull(strstr(yaml, "compile src/main.c"));
+}
+
+static void
+test_plan_example_wasi(void)
+{
+	g_autoptr(WgSpec) spec = NULL;
+	g_autoptr(WgBuilder) builder = NULL;
+	g_autoptr(WgPlan) plan = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *spec_path = NULL;
+	g_autofree gchar *project_dir = NULL;
+	g_autofree gchar *yaml = NULL;
+
+	spec_path = g_build_filename(WG_SOURCE_DIR, "examples", "hello",
+		"wasi-spec.yaml", NULL);
+	project_dir = g_path_get_dirname(spec_path);
+	spec = wg_spec_load_file(spec_path, &error);
+	g_assert_no_error(error);
+	g_assert_cmpint(wg_spec_get_runtime(spec), ==, WG_RUNTIME_WASI);
+	builder = wg_builder_new(spec, project_dir);
+	plan = wg_builder_plan(builder, &error);
+	g_assert_no_error(error);
+	g_assert_true(g_str_has_suffix(wg_plan_get_output(plan, 0), "/hello.wasm"));
+	g_assert_true(wg_test_argv_has(
+		wg_test_find_command(plan, "link "), "-nodefaultlibs"));
 	yaml = wg_plan_to_yaml(plan);
 	g_assert_nonnull(strstr(yaml, "hello.wasm"));
 	g_assert_nonnull(strstr(yaml, "compile src/main.c"));
+}
+
+static void
+test_plan_example_browser(void)
+{
+	g_autoptr(WgSpec) spec = NULL;
+	g_autoptr(WgBuilder) builder = NULL;
+	g_autoptr(WgPlan) plan = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *spec_path = NULL;
+	g_autofree gchar *project_dir = NULL;
+	WgCommand *link;
+
+	spec_path = g_build_filename(WG_SOURCE_DIR, "examples", "hello",
+		"wasm-spec.yaml", NULL);
+	project_dir = g_path_get_dirname(spec_path);
+	spec = wg_spec_load_file(spec_path, &error);
+	g_assert_no_error(error);
+	g_assert_cmpint(wg_spec_get_runtime(spec), ==, WG_RUNTIME_EMSCRIPTEN);
+	builder = wg_builder_new(spec, project_dir);
+	plan = wg_builder_plan(builder, &error);
+	g_assert_no_error(error);
+	g_assert_true(g_str_has_suffix(wg_plan_get_output(plan, 0), "/hello.html"));
+	link = wg_test_find_command(plan, "link ");
+	g_assert_true(wg_test_argv_has(link, "emcc"));
+	g_assert_false(wg_test_argv_has(link, "-nodefaultlibs"));
 }
 
 int
@@ -330,6 +501,8 @@ main(
 	g_test_add("/plan/wasi", PlanFixture, NULL, plan_setup, test_plan_wasi, plan_teardown);
 	g_test_add("/plan/emscripten-library", PlanFixture, NULL,
 		plan_setup, test_plan_emscripten_library, plan_teardown);
+	g_test_add("/plan/emscripten-html", PlanFixture, NULL,
+		plan_setup, test_plan_emscripten_html, plan_teardown);
 	g_test_add("/plan/two-targets", PlanFixture, NULL,
 		plan_setup, test_plan_two_targets, plan_teardown);
 	g_test_add("/plan/missing-source", PlanFixture, NULL,
@@ -338,7 +511,11 @@ main(
 		plan_setup, test_plan_pkg_config, plan_teardown);
 	g_test_add("/plan/pkg-config-fails", PlanFixture, NULL,
 		plan_setup, test_plan_pkg_config_fails, plan_teardown);
+	g_test_add("/plan/pkg-config-path", PlanFixture, NULL,
+		plan_setup, test_plan_pkg_config_path, plan_teardown);
 	g_test_add_func("/plan/example", test_plan_example);
+	g_test_add_func("/plan/example-wasi", test_plan_example_wasi);
+	g_test_add_func("/plan/example-browser", test_plan_example_browser);
 
 	return g_test_run();
 }

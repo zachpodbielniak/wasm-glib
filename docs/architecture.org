@@ -3,12 +3,12 @@
 #+authors: Zach Podbielniak
 #+categories: wasm-glib architecture
 #+created: 2026-10-20T00:00:00-04:00
-#+updated: 2026-10-20T00:00:00-04:00
-#+version: 0.1.0
+#+updated: 2026-10-20T23:01:28-04:00
+#+version: 0.1.1
 
 * Pieces
 
-The public library is =libwasm-glib-1.0.so.0= (full name =libwasm-glib-1.0.so.0.1.0=). Callers include =<wasm-glib.h>= only. Types are =Wg= / =wg_= / =WG_=. The GIR namespace is =WasmGlib-1.0=.
+The public library is =libwasm-glib-1.0.so.0= (full name =libwasm-glib-1.0.so.0.1.1=). Callers include =<wasm-glib.h>= only. Types are =Wg= / =wg_= / =WG_=. The GIR namespace is =WasmGlib-1.0=.
 =gwasm= is a thin front end in =src/main.c=. It parses options, applies CLI overrides, and prints. Loading, planning, and spawning live in the library.
 =deps/yaml-glib= is a submodule. Its static archive is linked into =libwasm-glib= with =-Wl,--exclude-libs,ALL= and =-Wl,--no-undefined=, so =yaml_*= symbols are not exported. Our own static archive is only our objects. The shared library still needs =glib-2.0=, =gobject-2.0=, =gio-2.0=, =yaml-0.1=, and =json-glib-1.0= at runtime. Do not edit the submodule to silence a warning.
 
@@ -38,13 +38,14 @@ Param-spec defaults are not copied into the instance unless the property is =CON
 The project directory is the directory of the canonical spec path. Relative sources, includes, the output directory, a relative =toolchain.cc=, and a relative sysroot are resolved from that directory.
 =fill_tool()= picks the compiler: =toolchain.cc= if set, otherwise =clang= for WASI and =emcc= for Emscripten. The WASI triple defaults to =wasm32-wasi= (Fedora's sysroot layout, not =wasm32-wasip1=) and is passed as =--target==. Emscripten gets no =--target=; =emcc= rejects a foreign one. A non-empty sysroot is passed as =--sysroot=PATH=. The library never reads =WASI_SYSROOT=. Only =gwasm= does, and only for a WASI spec whose sysroot is still blank after =--sysroot= and the file.
 Each source becomes one compile command. The object path is =output/obj/<target>/<source>= with slashes turned into underscores and a trailing =.c= turned into =.o=. Other suffixes get =.o= appended. The compile argv is the frontend, spec cflags, target cflags, =-I= for each include (spec then target), pkg-config =--cflags=, then =-c -o <object> <source>=.
-The link command follows. A WASI library adds =-mexec-model=reactor= and one =-Wl,--export=SYM= per export. An Emscripten library adds =-sSIDE_MODULE=1=. Emscripten exports, on an executable or a library, are a single argument =-sEXPORTED_FUNCTIONS=[_sym,...]=, with a leading underscore added when the spec omitted it. WASI executables do not get the reactor flag. Link then appends the objects, spec and target ldflags, pkg-config =--libs=, and =libs=. A libs entry that already starts with =-= is copied. Anything else becomes =-lname=.
-pkg-config runs only when the package list is non-empty. The environment sets =PKG_CONFIG_ALLOW_CROSS=1=, plus =PKG_CONFIG_PATH= and =PKG_CONFIG_SYSROOT_DIR= when the toolchain sets them. A relative pkg-config sysroot is resolved from the project directory. The binary defaults to =pkg-config=. A relative path is resolved from the project directory. =--cflags= and =--libs= output is newline-flattened and split with =g_shell_parse_argv=. A non-zero exit is =WG_ERROR_TOOLCHAIN=.
+The link command follows. A WASI link adds =-nodefaultlibs= and, after every other library, =-lc=. Fedora does not ship =libclang_rt.builtins.a= for wasm, and without =-nodefaultlibs= =wasm-ld= fails looking for it. =wasm32-wasip1= does not search =/usr/wasm32-wasi/lib/wasm32-wasi=, so the triple stays =wasm32-wasi= even though clang 22 warns that the name is deprecated. A WASI library adds =-mexec-model=reactor= and one =-Wl,--export=SYM= per export. An Emscripten library adds =-sSIDE_MODULE=1=. Emscripten exports, on an executable or a library, are a single argument =-sEXPORTED_FUNCTIONS=[_sym,...]=, with a leading underscore added when the spec omitted it. WASI executables do not get the reactor flag. Link then appends the objects, spec and target ldflags, pkg-config =--libs=, and =libs=. A libs entry that already starts with =-= is copied. Anything else becomes =-lname=.
+pkg-config runs only when the package list is non-empty. The environment sets =PKG_CONFIG_ALLOW_CROSS=1=, plus =PKG_CONFIG_PATH= and =PKG_CONFIG_SYSROOT_DIR= when the toolchain sets them. A relative pkg-config path entry, and a relative pkg-config sysroot, are resolved from the project directory. The binary defaults to =pkg-config=. A relative path is resolved from the project directory. =--cflags= and =--libs= output is newline-flattened and split with =g_shell_parse_argv=. A non-zero exit is =WG_ERROR_TOOLCHAIN=.
 
 * Output names
 
 =output.module= is honored only when the spec has one target. A value that contains a slash, or is absolute, is a path relative to the project directory. Otherwise it is a filename inside the output directory.
 With no module and one target, the file is =<output>/<spec name>.wasm=, or =.js= when the runtime is Emscripten. With several targets, each file is =<output>/<target name>.wasm= or =.js=. Kind does not change the extension. A side module is still =.js= unless =output.module= names something else, and that override exists only for a single target.
+A one-target =output.module= of =hello.html= is the link =-o=. =emcc= then writes that HTML shell plus the =.js= and =.wasm= next to it. =gwasm= does not write the page. The default with no module stays =.js=.
 
 * Build
 

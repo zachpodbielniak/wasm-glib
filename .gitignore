@@ -1,8 +1,66 @@
+# Build trees. A bare directory name matches at any level.
 build/
+
+# Generated from src/wg-version.h.in. config.mk is the source of the version.
 src/wg-version.h
+
+# Feature worktrees live here and are not part of the tree.
 trees/
+
+# Compiler and linker products.
 *.o
 *.d
+*.a
+*.so
+*.so.*
+*.lo
+*.la
+
+# Coverage.
 *.gcda
 *.gcno
 *.gcov
+
+# WASM left outside a build/ directory. emcc HTML and JS stay tracked
+# only when they are source; generated pages are under build/.
+*.wasm
+*.wat
+
+# Emscripten caches.
+.emscripten_cache/
+emscripten_cache/
+
+# GObject example: downloaded tarballs and the cross-built sysroot.
+# The spec, sources, cross file, and build-sysroot.sh stay tracked.
+examples/gobject/sysroot/
+examples/gobject/deps/
+
+# Editor and OS junk.
+*~
+*.swp
+*.swo
+*.swn
+\#*\#
+.\#*
+.dir-locals.el
+.DS_Store
+
+# Tool caches.
+.cache/
+__pycache__/
+*.pyc
+compile_commands.json
+.clangd/
+
+# Tags, cores, and patch leftovers.
+GPATH
+GRTAGS
+GTAGS
+tags
+TAGS
+cscope.*
+core
+core.*
+vgcore.*
+*.orig
+*.rej

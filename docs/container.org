@@ -3,23 +3,24 @@
 #+authors: Zach Podbielniak
 #+categories: wasm-glib container
 #+created: 2026-10-20T00:00:00-04:00
-#+updated: 2026-10-20T18:00:00-04:00
-#+version: 0.1.0
+#+updated: 2026-10-20T23:01:28-04:00
+#+version: 0.1.1
 
 * Image
 
-The tag is =quay.io/zachpodbielniak/wasm-glib:<version>=, where =<version>= is =VERSION= from =config.mk= (=0.1.0=). The base is =registry.fedoraproject.org/fedora:44=. Override =BASE_IMAGE=, =BASE_IMAGE_VERSION=, =IMAGE=, =TAG=, or =PLATFORM= on the make command line.
+The tag is =quay.io/zachpodbielniak/wasm-glib:<version>=, where =<version>= is =VERSION= from =config.mk= (=0.1.1=). The base is =registry.fedoraproject.org/fedora:44=. Override =BASE_IMAGE=, =BASE_IMAGE_VERSION=, =IMAGE=, =TAG=, or =PLATFORM= on the make command line.
 =make build-container= uses buildah to create a manifest for =linux/amd64,linux/aarch64= and =buildah bud= the =Containerfile= into that manifest. =make push-container= pushes that tag only. It does not push =:latest=.
 Neither target is part of =make= or =make tests=. Both need a registry and a network. This tree does not build or push the image as part of a normal change.
 
 * What the image contains
 
-One stage, =dnf= (not =microdnf=), weak dependencies off. Installed: =gcc=, =make=, =pkgconf-pkg-config=, =git=, =glib2-devel=, =libyaml-devel=, =json-glib-devel=, =clang=, =lld=, =wasi-libc-devel=, =wasi-libc-static=, =wasmedge=.
-The build runs =make all= and =make PREFIX=/usr install=, then =ldconfig=. =ENV WASI_SYSROOT=/usr/wasm32-wasi= matches Fedora's sysroot so a WASI spec that leaves =toolchain.sysroot= blank still gets =--sysroot=/usr/wasm32-wasi= when =gwasm= runs inside the image. =ENTRYPOINT= is =gwasm=. The default command is =--help=. =WORKDIR= after the build is =/work=.
+One stage, =dnf= (not =microdnf=), weak dependencies off. Installed: =gcc=, =make=, =pkgconf-pkg-config=, =git=, =python3=, =xz=, =bzip2=, =glib2-devel=, =libyaml-devel=, =json-glib-devel=, =clang=, =lld=, =wasi-libc-devel=, =wasi-libc-static=, =wasmedge=.
+Fedora has no =emscripten= package. The image clones emsdk tag =EMSCRIPTEN_VERSION= from =config.mk= (=6.0.13=) into =/opt/emsdk=, activates it, and puts =emcc= and its =node= on =PATH=. Emscripten's own =clang= stays off =PATH=, so a WASI build still runs Fedora's =clang= against =/usr/wasm32-wasi=. =EM_CONFIG= is =/opt/emsdk/.emscripten=.
+The context excludes =deps/yaml-glib/build=. That archive is arch-specific, and make will not rebuild it when the file is already there. The image refuses to compile if that directory was copied. It then runs =make all= and =make PREFIX=/usr install=, then =ldconfig=. =ENV WASI_SYSROOT=/usr/wasm32-wasi= matches Fedora's sysroot so a WASI spec that leaves =toolchain.sysroot= blank still gets =--sysroot=/usr/wasm32-wasi= when =gwasm= runs inside the image. =ENTRYPOINT= is =gwasm=. The default command is =--help=. =WORKDIR= after the build is =/work=.
 
 * What it does not contain
 
-No Emscripten. No WASI build of GLib. A spec whose =packages= include =glib-2.0= still needs a sysroot you provide. Mount that sysroot and point =toolchain.sysroot= or =WASI_SYSROOT= at it.
+No WASI build of GLib. A spec whose =packages= include =glib-2.0= still needs a sysroot you provide. Mount that sysroot and point =toolchain.sysroot= or =WASI_SYSROOT= at it.
 =wasmedge= is there to run a WASI command module after =gwasm build= writes it. The entrypoint does not run =wasmedge= for you.
 
 * Building a project with the image
@@ -40,7 +41,7 @@ The same mount by hand, when you do not want the flag:
 
 #+begin_src sh
 podman run --rm -v "$PWD:$PWD:Z" -w "$PWD" \
-    quay.io/zachpodbielniak/wasm-glib:0.1.0 build wasm-spec.yaml
+    quay.io/zachpodbielniak/wasm-glib:0.1.1 build wasm-spec.yaml
 #+end_src
 
 Mounting the project at =/work= also builds, and the printed paths are then =/work/...=, which is not where the files landed on the host. The flag uses the host path on both sides so that does not happen.

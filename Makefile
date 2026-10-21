@@ -61,7 +61,7 @@ $(LIB_OBJS) $(MAIN_OBJ): src/wg-version.h
 
 # ── Targets ──────────────────────────────────────────────────────────
 
-.PHONY: all lib bin gir tests test example container-build help
+.PHONY: all lib bin gir tests test example example-browser example-gobject example-gobject-sysroot container-build help
 
 all: src/wg-version.h lib bin $(OUTDIR)/wasm-glib-$(API_VERSION).pc
 
@@ -95,7 +95,27 @@ tests test: lib bin $(TEST_BINS)
 
 # Opt-in. Needs clang, lld, wasi-libc-devel and wasi-libc-static.
 example: $(OUTDIR)/$(BIN_NAME)
-	WASI_SYSROOT=/usr/wasm32-wasi $(OUTDIR)/$(BIN_NAME) build examples/hello/wasm-spec.yaml
+	WASI_SYSROOT=/usr/wasm32-wasi $(OUTDIR)/$(BIN_NAME) build examples/hello/wasi-spec.yaml
+
+# Opt-in. Needs the image: emcc is not on the host. emcc writes hello.html.
+example-browser: $(OUTDIR)/$(BIN_NAME)
+	$(OUTDIR)/$(BIN_NAME) --container build examples/hello/wasm-spec.yaml
+
+# Opt-in. Static emscripten GLib is not in the image. The script downloads
+# zlib, libffi, and a patched GLib into examples/gobject/sysroot.
+# Fedora packages, installed in the container: meson ninja-build curl patch xz
+example-gobject-sysroot:
+	podman run --rm --entrypoint bash \
+		-v "$(CURDIR)/examples/gobject:$(CURDIR)/examples/gobject:Z" \
+		-w "$(CURDIR)/examples/gobject" \
+		$(IMAGE):$(TAG) \
+		-c 'dnf install -y --setopt=install_weak_deps=False meson ninja-build curl patch xz && ./build-sysroot.sh'
+
+example-gobject: $(OUTDIR)/$(BIN_NAME)
+	@test -f examples/gobject/sysroot/lib/pkgconfig/gobject-2.0.pc || { \
+		echo "missing examples/gobject/sysroot; run make example-gobject-sysroot" >&2; \
+		exit 1; }
+	$(OUTDIR)/$(BIN_NAME) --container build examples/gobject/wasm-spec.yaml
 
 # Opt-in. Builds SPEC inside the image. No host clang. Image from
 # `make build-container`, or a pulled quay.io tag of the same version.
@@ -109,8 +129,11 @@ help:
 	@echo "  make                 build the library and gwasm"
 	@echo "  make tests           build and run the hermetic suite"
 	@echo "  make gir             GObject Introspection data"
-	@echo "  make example         compile examples/hello to WASM (needs the WASI toolchain)"
-	@echo "  make container-build build SPEC inside the image (default: examples/hello)"
+	@echo "  make example         compile examples/hello/wasi-spec.yaml (needs the WASI toolchain)"
+	@echo "  make example-browser compile examples/hello/wasm-spec.yaml to HTML (needs the image)"
+	@echo "  make example-gobject-sysroot  build the emscripten GLib sysroot (needs the image)"
+	@echo "  make example-gobject compile examples/gobject/wasm-spec.yaml (needs that sysroot)"
+	@echo "  make container-build build SPEC inside the image (default: examples/hello/wasm-spec.yaml)"
 	@echo "  make print-deps      print Fedora package names"
 	@echo "  make build-container build $(IMAGE):$(TAG)"
 	@echo "  make push-container  push $(IMAGE):$(TAG)"
@@ -133,6 +156,7 @@ build-container:
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) \
 		--build-arg BASE_IMAGE_VERSION=$(BASE_IMAGE_VERSION) \
 		--build-arg VERSION=$(VERSION) \
+		--build-arg EMSCRIPTEN_VERSION=$(EMSCRIPTEN_VERSION) \
 		-f Containerfile \
 		.
 

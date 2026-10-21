@@ -7,6 +7,9 @@
  * Builds the argv a WASI or Emscripten compile would use, then runs it.
  *
  * WASI executable:  clang --target=wasm32-wasi --sysroot=... -c/-o
+ * WASI link:        -nodefaultlibs, and -lc last. Fedora has no wasm
+ *                   compiler-rt, so the default link looks for a
+ *                   libclang_rt.builtins.a that is not installed.
  * WASI library:     the same, plus -mexec-model=reactor and --export
  * Emscripten:       emcc, no --target. Exports become
  *                   -sEXPORTED_FUNCTIONS=[_sym]. A library is a SIDE_MODULE.
@@ -66,6 +69,41 @@ resolve_path(
 	if (g_path_is_absolute(path))
 		return g_strdup(path);
 	return g_build_filename(project_dir, path, NULL);
+}
+
+/*
+ * PKG_CONFIG_PATH is a colon-separated list. Each relative entry is
+ * from the spec directory, so a spec can name sysroot/lib/pkgconfig
+ * and still work when gwasm is started from another directory.
+ * Absolute entries are copied. Empty entries are dropped.
+ */
+static gchar *
+resolve_pkg_config_path(
+	const gchar *project_dir,
+	const gchar *path
+){
+	gchar **parts;
+	GString *joined;
+	guint i;
+
+	parts = g_strsplit(path, ":", -1);
+	joined = g_string_new(NULL);
+
+	for (i = 0; parts[i] != NULL; i++)
+	{
+		gchar *resolved;
+
+		if (parts[i][0] == '\0')
+			continue;
+		resolved = resolve_path(project_dir, parts[i]);
+		if (joined->len > 0)
+			g_string_append_c(joined, ':');
+		g_string_append(joined, resolved);
+		g_free(resolved);
+	}
+
+	g_strfreev(parts);
+	return g_string_free(joined, FALSE);
 }
 
 /* A bare name is looked up on PATH. A relative path is from the spec. */
@@ -332,8 +370,16 @@ query_packages(
 
 	if (!blank(wg_toolchain_get_pkg_config_path(toolchain)))
 	{
-		env = g_environ_setenv(env, "PKG_CONFIG_PATH",
-			wg_toolchain_get_pkg_config_path(toolchain), TRUE);
+		gchar *pkg_config_path;
+
+		pkg_config_path = resolve_pkg_config_path(priv->project_dir,
+			wg_toolchain_get_pkg_config_path(toolchain));
+		if (!blank(pkg_config_path))
+		{
+			env = g_environ_setenv(env, "PKG_CONFIG_PATH",
+				pkg_config_path, TRUE);
+		}
+		g_free(pkg_config_path);
 	}
 
 	if (!blank(wg_toolchain_get_pkg_config_sysroot(toolchain)))
@@ -694,6 +740,17 @@ wg_builder_plan(
 			argv = argv_new();
 			argv_add_frontend(argv, &tool);
 
+			/*
+			 * Fedora's wasi-libc is at lib/wasm32-wasi. clang 22 warns
+			 * that wasm32-wasi is deprecated, but wasm32-wasip1 does
+			 * not search that directory, so the triple stays. The same
+			 * clang looks for libclang_rt.builtins.a, which Fedora does
+			 * not package for wasm. -nodefaultlibs skips that archive.
+			 * -lc is appended after the user's libs so they still resolve.
+			 */
+			if (tool.runtime == WG_RUNTIME_WASI)
+				argv_add(argv, "-nodefaultlibs");
+
 			if (tool.runtime == WG_RUNTIME_WASI &&
 				wg_target_get_kind(target) == WG_TARGET_KIND_LIBRARY)
 				argv_add(argv, "-mexec-model=reactor");
@@ -732,6 +789,8 @@ wg_builder_plan(
 			argv_add_parsed(argv, (const gchar * const *)global_libs);
 			argv_add_parsed(argv, (const gchar * const *)target_libs);
 			argv_add_libs(argv, wg_target_get_libs(target));
+			if (tool.runtime == WG_RUNTIME_WASI)
+				argv_add(argv, "-lc");
 
 			description = g_strdup_printf("link %s", linked);
 			wg_plan_add_command(plan, description, argv_steal(argv));

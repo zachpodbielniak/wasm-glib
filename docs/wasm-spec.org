@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: wasm-glib spec
 #+created: 2026-10-20T00:00:00-04:00
-#+updated: 2026-10-20T00:00:00-04:00
-#+version: 0.1.0
+#+updated: 2026-10-20T23:01:28-04:00
+#+version: 0.1.1
 
 * Shape
 
@@ -70,7 +70,7 @@ Every field is optional. A blank field leaves the builder's default in place.
 | =target= | =wasm32-wasi= for WASI. Ignored for Emscripten, which must not be passed =--target= |
 | =sysroot= | unset. Passed as =--sysroot=PATH= only when set. Relative paths resolve from the spec directory. Precedence when using =gwasm= is =--sysroot=, then this key, then =WASI_SYSROOT= for a WASI runtime only |
 | =pkg-config= | =pkg-config= |
-| =pkg-config-path= | unset. Becomes =PKG_CONFIG_PATH= |
+| =pkg-config-path= | unset. Becomes =PKG_CONFIG_PATH=. A relative entry is resolved from the spec directory. Colon-separated entries are each resolved |
 | =pkg-config-sysroot-dir= | unset. Becomes =PKG_CONFIG_SYSROOT_DIR=. A relative path resolves from the spec directory |
 
 * output
@@ -94,8 +94,8 @@ Every field is optional. A blank field leaves the builder's default in place.
 
 * What the two runtimes emit
 
-A WASI executable is =clang --target=wasm32-wasi= plus =--sysroot== when one is set, then the objects, and a =.wasm= output. A WASI library is the same command with the reactor model and the export flags.
-An Emscripten executable is =emcc= with no triple, optional exports, and a =.js= output. An Emscripten library adds the side-module flag. See [[file:architecture.org][architecture.org]] for the object-file name and the single-target versus multi-target output rule.
+A WASI executable is =clang --target=wasm32-wasi= plus =--sysroot== when one is set, then =-nodefaultlibs=, the objects, the libraries, and =-lc= last. A WASI library is the same command with the reactor model and the export flags.
+An Emscripten executable is =emcc= with no triple, optional exports, and a =.js= output unless =output.module= names another file. A module name ending in =.html= is still just the =-o= path: =emcc= writes the shell page and the loader. An Emscripten library adds the side-module flag. See [[file:architecture.org][architecture.org]] for the object-file name and the single-target versus multi-target output rule.
 
 * Validation
 

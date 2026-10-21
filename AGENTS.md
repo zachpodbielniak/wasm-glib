@@ -20,7 +20,8 @@ wasm-glib is a host-side GLib/GObject driver that reads `wasm-spec.yaml` and bui
 make                 # libwasm-glib and gwasm
 make tests           # build AND run the hermetic GTest suite ("Test binaries passed: N, failed: 0")
 make gir             # WasmGlib-1.0.gir / .typelib (scanner is --warn-all)
-make example         # opt-in: compile examples/hello (needs clang, lld, wasi-libc)
+make example         # opt-in: compile examples/hello/wasi-spec.yaml (needs clang, lld, wasi-libc)
+make example-browser # opt-in: examples/hello/wasm-spec.yaml to HTML via --container (needs the image)
 make container-build # opt-in: gwasm --container build examples/hello (needs the image)
 make print-deps      # Fedora package names; never installs them
 make DEBUG=1         # debug build in build/debug
@@ -30,7 +31,7 @@ make clean           # current build type; never `make -j clean all`
 
 Zero warnings across `make clean all`, `make tests`, and `make gir`. Never silence a warning with `-Wno-*`; fix the code. yaml-glib's own makefile is the exception, and it is not ours.
 
-`make build-container` and `make push-container` need a network and a registry. Do not run them unless asked. The tag is `quay.io/zachpodbielniak/wasm-glib:$(VERSION)` from `config.mk`.
+`make build-container` and `make push-container` need a network and a registry. Do not run them unless asked. The tag is `quay.io/zachpodbielniak/wasm-glib:$(VERSION)` from `config.mk`. `.containerignore` must exclude `deps/yaml-glib/build`: that archive is arch-specific, and make will not rebuild it if the file is already in the context. The image installs emsdk `$(EMSCRIPTEN_VERSION)` from `config.mk` (Fedora has no emscripten package). `emcc` is on `PATH`. `upstream/bin` is not, so `clang` stays Fedora's clang.
 
 ## Directory Structure
 
@@ -43,7 +44,7 @@ src/
   wg-internal.h        constructors the scanner must not see; not installed
   main.c               gwasm. Thin; the library owns the spec and the build
 tests/                 test-*.c, one GTest binary each, plus wg-test-util.h
-examples/hello/        WASI hello with no packages. Opt-in via `make example`
+examples/hello/        wasm-spec.yaml is the Emscripten hello.html example. wasi-spec.yaml is the WASI build of the same program.
 docs/                  org-mode. docs/00_index.org links every page
 deps/yaml-glib         submodule. Never edit it to silence a warning
 trees/                 git worktrees for feature work (not committed)
@@ -156,6 +157,9 @@ wg_thing_do(
   yaml-glib does not fill them.
 - Flags are argv elements, not shell strings. `libs` entries that start with `-` pass through;
   other entries become `-lname`.
+- A WASI link passes `-nodefaultlibs` and appends `-lc` last. Fedora does not ship
+  `libclang_rt.builtins.a` for wasm. Keep the triple `wasm32-wasi`: `wasm32-wasip1`
+  does not search `/usr/wasm32-wasi/lib/wasm32-wasi`. clang 22 warns about the old name.
 - The library does not read `WASI_SYSROOT`. `gwasm` applies it for a WASI spec whose sysroot is
   still blank, after `--sysroot` and `toolchain.sysroot`. `--cc` replaces `toolchain.cc`.
 - `--container` re-execs the command with `podman run` of `quay.io/zachpodbielniak/wasm-glib:$(VERSION)`.
@@ -170,7 +174,8 @@ wg_thing_do(
 - `tests/test-<area>.c`, GTest, one binary each. `make tests` builds and runs them all.
 - Tests are hermetic: `G_TEST_OPTION_ISOLATE_DIRS`, temporary directories, fake `cc` and
   `pkg-config` scripts. They must not depend on `WASI_SYSROOT`, a real compiler, or the container.
-- `make example`, `make container-build`, `make build-container`, and `make push-container` are opt-in.
+- `make example`, `make example-browser`, `make container-build`, `make build-container`, and `make push-container` are opt-in.
+- A one-target `output.module` ending in `.html` is the link `-o`. `emcc` writes the shell, the `.js`, and the `.wasm`. `gwasm` does not write the page. The default with no module stays `.js`. Serve the output directory over HTTP.
 - Container tests use a fake `podman` on `PATH` (`GWASM_FAKE_PODMAN_LOG`). They do not pull or run the image.
 - The CLI test sets `WG_GWASM` to the built binary and unsets `WASI_SYSROOT` around the spawn.
 - Cover failure paths: malformed spec, missing source, missing compiler, failing pkg-config,
